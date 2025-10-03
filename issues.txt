@@ -1,0 +1,90 @@
+Restart af Splunk fjerner alarmer
+Den nuværende løsning hvor alarmer hentes gennem REST API, gemmer alarmerne en gang om dagen. Såfremt at der er alarmer fra den indeværende dag og splunk bliver genstartet vil disse alarmer blive mistet. Dette er uhensigtsmæssigt.
+Kunne måske løses ved at triggers gemmes oftere, og til en KVstore så det er mere performant.
+
+Safe Input for Closing Alarms
+Det er muligt at bruge backslashes i input, hvilket kan bruges til at escape den string conclusion bliver brugt i. Dette er uhensigtmæssigt da man så kan få søgningen til at køre hvad end man har lyst til.
+JS bør have en secure input funktion eller lign. der escaper alle de tegn man skulle ønske.
+
+Auto Refresh SAM dashboard
+Auto refresh every 10 minutes, men kun hvis der ikke er selected nogen alarmer.
+
+Call out the user if they attempt to close alarm with no conclusion
+
+Edit conclusion of closed alarms
+Det er technically muligt at lukke en alarm 2 gange. På den måde kan man ændre konklusionen. Jeg tænker dog at gøre såden at hvis man gør det, autofiller den med den gamle konklusion, så man kan ændre ud fra den.
+Der skal nok laves en serie af forskellige checks så man også kan edit flere alarmer, så længe de har samme konklusion.
+
+Including pipes in strings breaks SAM's recreation of old alarms
+`all_os_indexes` (sourcetype="bitdefender-gravityzone" OR sourcetype="bitdefender:gz") eventtype=bd_av_malware_detection " gravityzonecef: CEF:0|Bitdefender|GravityZone|"
+| rex field=_raw "\sfilePath=(?<filePath>.+?)\s(BitdefenderGZ|fileHash)" 
+I en søgning som den ovenstående vil SAM tilføje earliest og latest hvis den blev forsøgt åbnet som en gammel alarm. Dette gør den ved at identificere base-søgning, som er den første del, før den første pipe, "|".
+Problemet opstår fordi der er en pipe i søgestrengen. Kan nok adapt den gamle løsning som også tillader subsearches i ens base search.
+
+Assign alarmer til en vilkårlig analytiker
+Det kan være praktisk at kunne assign en alarm til en anden analytiker.
+Kan dog godt være at dette i fremtiden vil være sat af sagen alarmen er assigned til, og i så fald er det ikke længere et problem. Se #11. En alarm vil dog stadig skulle have en assignee hvis der ikke er oprettet en sag på den.
+
+Determine whether SAM is "default" or create install script
+SAM er beregnet til at kunne blive installeret "on-top" på eksisterende apps. Dette kræver dog lidt større ændringer da der er flere af de filer som SAM skal skrive til der vil have indhold i eksisterende apps. Derfor skal SAM entent installere til "default/" eller der bør laves et script som læser fra en folder kaldet "local_sam" og merger med filer i "local/".
+Dette kan gøres ved at grep efter sektionen SAM vil skrive under, køre diff derpå for at undersøge eventuelle forskelle. Hvis der er nogen conflicts skal den enten bare nævne for useren eller promt for hvilke ændringer der vil blive lavet.
+Kunne eventuelt også gøre så det kan installeres på flere måder?
+
+Ændre dashboard filters til multiselect
+Filters er på nuværende tidspunkt "all" eller én helt bestemt ting. Der er flere tidspunkter hvor det fx. kan være relevant at select mere end en use case.
+
+Customize builtin views
+The builtin views, dashboards, alerts, search and the like contain multiple parts that take up space without adding to the analyst work.
+It would be beneficial to customize these pages.
+The xml for these reference the value "template=pages/app.html". This seems to be a way of loading html files.
+This specific file is located at "/opt/splunk/share/splunk/search_mrsparkle/templates/pages/app.html".
+That file though references multiple different files located at "/opt/splunk/share/splunk/search_mrsparkle/exposed/build/pages/enterprise/"
+It seems like the actual page is built from a file called "dashboards.js" located in the formerly mentioned folder, though in testing I have not been able to affect the rendered page.
+
+Highlight alerts not shared in app/global
+Kan eventuelt udvides med noget conditional coloring for at highlight for brugeren hvilke alerts som ikke er delt bredt i app'en. Kan gøres ud fra en værdi som sættes på hver alert når den sammenlignes mellem triggered_alerts og saved/searches.
+
+Get displayname for user from AD instead of Splunk Username
+
+Close and suppress similar alarms
+When you close an alarm allow the analyst to enter a series of criteria to match further alarms of the use case to suppress triggering for some timeframe, so the temporary removal does not need to be built into the alarm logic.
+This is very similar to what ES does.
+
+Easter Egg for når alarm køen er tom
+For at gøre analytikeren glad når de ser en tom alarmkø skal der vises en lille easter egg når SAM benyttes men der ikke findes nogen åbne alarmer.
+Kunne være nogle fede quotes, sjove jokes eller sections fra forskellige bøger. Eller en lille learning tidbit.
+
+Åbne alle selected alarmer i en samlet søgning
+Ved at bruge loadjob og sid på de gemte resultater fra alarmer burde det være muligt at join resultat fra flere.
+Behavior for forskellige tables er ukendt.
+Vil ikke virke med alarmer der er ældre en 7 dage. Skal køre denne på ny.
+
+Kunne assign alarmer til en sag i Jira/ServiceNow eller andet sagshåndtering
+
+Marked alarms not deselected when change filters
+Hvis du har selected en alarm og så ændrer filtrene så den ikke længere bliver listet, vil den stadig være selected. Dette vil gøre så du inadverdantly kan komme til at lukke/assigne til den uden at være bevidst om det.
+
+Conclusion popup skal have dropdown og description felter
+For at kunne lave statistik på usecases skal der bruges en dropdown til at vælge et fast format af ["False Positive", "True Positive", andre?].
+Så skal der yderligere være et felt til en dybere description hvor man skan skrive frit.
+Det bliver så gemt til kvstore i et format lignende, "[{type}] {description}". Så kan man nemlig extract typenfra feltet.
+
+Conclusion popup should be a html popup and not alert
+Popups skal være html popups så der både kan laves flere ændringer i den, og så brugeren kan skifte tabs uden at den bliver lukket.
+Popups bliver kun lukket hvis man bruger edge browseren.
+
+Display selected alarms after navigating alarm pages
+Ændre til at ændre class for checkbox ud fra de reelle selected alarms, frem for som en del handling når man trykker på checkboxen.
+Udvid muligvis med en bemærkning om at der er selected alarmer som ikke er visible. Eller nævn alle selected alarms i close/assign popup
+
+SAM is sometimes slow
+Kna potentielt afhjælpes ved at lave base search som en scheduled search der fornyes hvert minut eller anden tid. Bør ikke nødvendigvis blive opdateret når brugeren assigner sig til en alarm da den handling kun bør påvirke KVstore søgningen og Post processing søgningen.
+Kan eventuelt også gøre søgningen hurtigere med nogle flere kendte values.
+Ellers er der muligheden for at lave en dedicated page der går udenom dashboard funktionaliteten og er en reel side, men det er nok den mest krævende mulighed.
+
+Move base searches to accelerated, scheduled searches
+Loading SAM is quite slow, which hinders productivity.
+Therefore one potential avenue for dialing up the speed is moving the base searches the dashboard relies on, out of the dashboard so the dashboard simply gets the most recent results from those searches.
+This potentially allow for making the base searches "Accelerated".
+
+

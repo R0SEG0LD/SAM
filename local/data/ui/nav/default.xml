@@ -1,0 +1,33 @@
+<nav search_view="search">
+    <view name="soc_alert_manager" default='true' />
+    <view name="search" />
+
+  	<a href="/manager/{{app_name}}/saved/searches?app={{app_name}}&amp;count=100&amp;offset=0&amp;itemType=alerts&amp;owner=*&amp;search=" target="_self">Alerts</a>
+
+    <view name="dashboards" />
+
+    <collection label="Docs">
+      <a href="{{url_jira_project}}" target="_self">Jira</a>  
+      <a href="{{url_confluence_group}}" target="_self">Confluence</a>
+      <a href="{{url_drive_page}}" target="_self">Drive</a>
+      <a href="{{url_nextcloud_page}}" target="_self">Nextcloud</a>
+      <a href="{{url_gitlab_group}}" target="_self">Gitlab</a>
+      <a href="{{url_github_group}}" target="_self">Github</a>
+    </collection>
+  
+    <collection label="Tools">
+      <a href="{{url_cyberchef_page}}" target="_self">Cyberchef</a>
+      <a href="{{url_regex_page}}" target="_self">Regex101</a>
+      <a href="{{url_gpt_page}}" target="_self">ChatGPT</a>
+      <a href="{{url_virustotal_page}}" target="_self">Virustotal</a>
+      <a href="{{url_urlscan_page}}" target="_self">URLscan</a>
+      <a href="/app/lookup_editor/lookup_list" target="_self">Lookup Editor</a>
+  </collection>
+
+    <collection label="Old Navbar">
+        <view name="analytics_workspace" />
+        <view name="datasets" />
+        <view name="reports" />
+        <view name="alerts" />
+    </collection>
+</nav>

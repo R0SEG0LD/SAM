@@ -1,0 +1,241 @@
+<form version="1.1" theme="dark" script="multiselecttable.js" stylesheet="multiselecttable.css" hideSplunkBar="false" hideExport="true" hideEdit="true">
+  <label>[{{project_prefix}}] SOC Alert Manager</label>
+  <fieldset submitButton="false" autoRun="false"></fieldset>
+  <row>
+    <panel>
+      <title>Triggered Alerts</title>
+      <!-- Time Picker -->
+      <input type="time" token="choice_time" searchWhenChanged="true">
+        <label>Time Range</label>
+        <default>
+          <earliest>-7d@d</earliest>
+          <latest>now</latest>
+        </default>
+      </input>
+      
+      <!-- Text filter -->
+      <input type="text" token="search_filter" searchWhenChanged="true">
+        <label>Filter</label>
+        <default></default>
+      </input>
+      
+      <!-- App Picker -->
+      <input type="dropdown" token="choice_app" searchWhenChanged="true">
+        <label>Apps</label>
+        <search>
+          <query>| rest /services/apps/local splunk_server=local | search disabled=0
+| eval label=label." (".title.")"
+| table label, title</query>
+          <earliest>$choice_time.earliest$</earliest>
+          <latest>$choice_time.latest$</latest>
+        </search>
+        <choice value="*">All</choice>
+        <fieldForLabel>label</fieldForLabel>
+        <fieldForValue>title</fieldForValue>
+        <default>{{app_name}}</default>
+        <change>
+          <condition label="All">
+            <set token="choice_search_app">-</set>
+          </condition>
+          <condition label="*">
+            <set token="choice_search_app">$choice_app$</set>
+          </condition>
+        </change>
+      </input>
+      
+      <!-- Assignee Picker -->
+      <input type="dropdown" token="choice_assignee">
+        <label>Assignee</label>
+        <choice value="*">All</choice>
+        <choice value="Unassigned">Unassigned</choice>
+        <fieldForLabel>assignee</fieldForLabel>
+        <fieldForValue>assignee</fieldForValue>
+        <search>
+          <query> | loadjob $SAM_base_sid$ 
+| dedup assignee</query>
+          <earliest>$choice_time.earliest$</earliest>
+          <latest>$choice_time.latest$</latest>
+        </search>
+        <default>*</default>
+      </input>
+      
+      <!-- Severity Picker -->
+      <input type="dropdown" token="choice_criticality" searchWhenChanged="true">
+        <label>Criticality</label>
+        <choice value="*">All</choice>
+        <choice value="1">Info</choice>
+        <choice value="2">Low</choice>
+        <choice value="3">Medium</choice>
+        <choice value="4">High</choice>
+        <choice value="5">Critical</choice>
+        <default>*</default>
+      </input>
+      
+      <!-- Alert Picker -->
+      <input type="dropdown" token="choice_alert">
+        <label>Alert</label>
+        <choice value="*">All</choice>
+        <fieldForLabel>ss_name</fieldForLabel>
+        <fieldForValue>ss_name</fieldForValue>
+        <search base="search_alerts">
+          <query>
+            rex field=title "^\\[{{project_prefix}}-(?&lt;number&gt;\\d++)\\]" 
+            | sort + number 
+            | table title 
+            | rename title as ss_name
+          </query>
+        </search>
+        <default>*</default>
+      </input>
+      
+      <!-- Display enabled or disabled alerts -->
+      <input type="dropdown" token="choice_showdisabled" searchWhenChanged="true">
+        <label>Shown Alerts</label>
+        <choice value="0">Enabled</choice>
+        <choice value="1">Disabled</choice>
+        <choice value="*">All</choice>
+        <default>Enabled</default>
+      </input>
+      
+      <!-- Status Picker -->
+      <input type="dropdown" token="choice_status" searchWhenChanged="true">
+        <label>Status</label>
+        <choice value="Open">Open</choice>
+        <choice value="Closed">Closed</choice>
+        <choice value="*">Any</choice>
+        <default>Open</default>
+        <change>
+          <condition label="Open">
+            <set token="show_conclusion"></set>
+          </condition>
+          <condition label="Closed">
+            <set token="show_conclusion">conclusion</set>
+          </condition>
+          <condition label="Any">
+            <set token="show_conclusion">Status, conclusion</set>
+          </condition>
+        </change>
+      </input>
+      <!-- Assign/Close Buttons -->
+      <html>
+        <div id="div_close_alerts" style="display: none;">
+          <input type="button" id="close_alerts" value="Close"/>
+          <input type="button" id="assign_alerts" value="Assign"/>
+        </div>
+      </html>
+      
+      <!-- Base Searches -->
+      <search id="search_alerts">
+        <query>
+        | rest /servicesNS/-/$choice_search_app$/saved/searches splunk_server=local | search alert.track=1 disabled=$choice_showdisabled$
+        | table title, description, search, cron_schedule, eai:acl.sharing
+        </query>
+        <earliest>$choice_time.earliest$</earliest>
+        <latest>$choice_time.latest$</latest>
+        <done>
+          <set token="search_alerts_sid">$job.sid$</set>
+        </done>
+      </search>
+      
+      <search id="SAM_base">
+        <query>
+          | inputlookup SAM_lookup where 
+            [
+              | makeresults
+              | eval latest=IF("$choice_time.latest$" == "now", "@s", "$choice_time.latest$")
+              | eval earliest=IF(match("$choice_time.earliest$", "@"), relative_time(now(), "$choice_time.earliest$"), "$choice_time.earliest$")
+              | eval latest=IF(match(latest, "@"), relative_time(now(), latest), latest)
+              <!-- Forsøg på optimisering. Virker ikke på nuværende tidspunkt. Kan fixes ved at gemme alarm trigger time i kvstore.
+              | eval search="(last_updated &gt; " . earliest . " AND last_updated &lt; " . latest . ")" -->
+              | eval search="(last_updated &gt; " . earliest . ")"
+              | table search
+            ]
+          | rename _key as sid
+        </query>
+        <done>
+          <set token="SAM_base_sid">$job.sid$</set>
+        </done>
+      </search>
+      
+      <search id="search_alarms">
+        <query>| rest splunk_server=local /servicesNS/-/$choice_search_app$/alerts/fired_alerts/-
+          | union [ inputlookup SAM_triggered_alerts.csv 
+            | eval latest=IF("$choice_time.latest$" == "now", "@s", "$choice_time.latest$"), earliest=IF(match("$choice_time.earliest$", "@"), relative_time(now(), "$choice_time.earliest$"), "$choice_time.earliest$")
+            | eval latest=IF(match(latest, "@"), relative_time(now(), latest), latest)
+            | where trigger_time &gt; earliest and trigger_time &lt; latest ]
+          | dedup sid
+          | rename eai:acl.app as ss_app, savedsearch_name as ss_name_sam, trigger_time as _time
+          | search ss_app="$choice_app$", severity="$choice_criticality$", sid="*", triggered_alerts="*", ss_name_sam=$choice_alert|s$
+          | join type=left sid [ | loadjob $SAM_base_sid$ ]
+          | eval Status=IF(isnull(conclusion) OR conclusion=="", "Open", "Closed")
+          | search Status="$choice_status$"
+          | eval 
+          severity=case(severity==1, "🔵 Info", severity==2, "🟢 Low", severity==3, "🟡 Medium", severity==4, "🟠 High", severity==5, "🔴 Critical"),
+          digest_mode=case(digest_mode==1, "Digest", digest_mode==0, "Per Result"),
+          assignee=if(isnull(assignee), "Unassigned", assignee),
+          Actions="View Results", 
+          Box=sid,
+          ss_name=ss_name_sam
+          | search assignee="$choice_assignee$" $search_filter|s$
+          | table Box, _time, ss_name, ss_app, triggered_alerts, severity, digest_mode, Actions, assignee, Status, conclusion
+        </query>
+        <earliest>$choice_time.earliest$</earliest>
+        <latest>$choice_time.latest$</latest>
+      </search>
+      
+      
+      <!-- The Alert Overview table -->
+      <table id="alert_overview">
+        <search base="search_alarms">
+          <query>
+            join type=left ss_name [| loadjob $search_alerts_sid$ | rename title as ss_name | table ss_name, search, eai:acl.sharing]
+            | search eai:acl.sharing=*
+            | eval Time=strftime(_time, "%d-%m-%Y %T %Z")
+            <!--| rex field=search "^(?&lt;base_search&gt;[^|]++)(?&lt;mod_search&gt;.*+)"  Old Faulty Regex, breakzs on subsearches with pipes in main search-->
+            | rex field=search "^(?&lt;base_search&gt;[^[|]++(?(?=\[)(?:[^]]++\])[^|]++|))(?s)(?&lt;mod_search&gt;.*+)"
+            | rex field=base_search "(?&lt;=\bearliest=)(?&lt;base_search_earliest&gt;[\d\-@a-zA-Z]++)" <!-- "[\d\-@a-zA-Z]++" This term should match all possible time configurations in splunk. Atm atleast + is not supported.-->
+            | eval base_search=IF(match(base_search, "\bearliest="), base_search, base_search . " ```ADDED BY SAM``` earliest=000000000")
+            | eval base_search=IF(match(base_search, "\blatest="), base_search, base_search . " ```ADDED BY SAM``` latest=000000000")
+            | eval base_search=replace(base_search, "(?&lt;=\bearliest=)[\d\-@a-zA-Z]++", relative_time(_time, base_search_earliest))
+            | eval base_search=replace(base_search, "(?&lt;=\blatest=)[\d\-@a-zA-Z]++", _time)
+            | eval search = base_search . mod_search
+            | rename ss_name as "Fired Alert", ss_app as App, triggered_alerts as "Alerts", severity as Criticality, digest_mode as Mode, Box as "Select", assignee as "Assignee", _time as _time_epoch, search as _search, eai:acl.sharing as _sharing
+            | table "Select", "Time", "Fired Alert", "App", "Criticality", "Actions", "Assignee",  $show_conclusion$, _sharing, _search, _time_epoch
+          </query>
+        </search>
+        
+        <option name="count">40</option>
+        <option name="dataOverlayMode">none</option>
+        <option name="drilldown">row</option>
+        <option name="percentagesRow">false</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="rowNumbers">false</option>
+        <option name="totalsRow">false</option>
+        <option name="wrap">true</option>
+        
+        <drilldown>
+          <condition field="Actions">
+            <eval token="url">"/app/".$row.App$."/@go?sid=".$row.Select$</eval>
+            <eval token="url_newsearch">"/app/".$row.App$."/search?q=".urlencode($row._search$)</eval>
+            <eval token="ViewAlarms">if($row._time_epoch$ &lt; relative_time(now(), "-6d"), $url_newsearch$, $url$)</eval>
+            <link target="_blank">
+              <![CDATA[ $ViewAlarms|n$ ]]>
+            </link>
+          </condition>
+          <!-- Drilldown til at åbne uscase beskrivelse hvis brugeren trykker på feltet. WIP -->
+          <condition field="Fired Alert">
+            <eval token="anchor">replace($row.Fired Alert$, " |-", "")</eval>
+            <link target="_blank">{{url_documentation_page}}/$row.Fired Alert$#id-$anchor$-triage</link>
+          </condition>
+          <condition field="*">
+            <!-- No drilldown on other columns-->
+          </condition>
+        </drilldown>
+        
+        <format type="color" field="_sharing">
+          <colorPalette type="map">{"user":#555555}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</form>
