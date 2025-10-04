@@ -1,6 +1,6 @@
 # Description
 
-SAM - SOC Alarm Manager
+SAM - SOC Alert Manager
 
 Covers all your SOC's needs for the analysts to get to work.
 

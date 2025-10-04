@@ -163,6 +163,16 @@
             | eval latest=IF("$choice_time.latest$" == "now", "@s", "$choice_time.latest$"), earliest=IF(match("$choice_time.earliest$", "@"), relative_time(now(), "$choice_time.earliest$"), "$choice_time.earliest$")
             | eval latest=IF(match(latest, "@"), relative_time(now(), latest), latest)
             | where trigger_time &gt; earliest and trigger_time &lt; latest ]
+          <!-- Replacement search for swapping to kvstores
+          | union [ inputlookup SAM_triggered_alerts where 
+            [ 
+              | makeresults 
+              | eval latest=IF("$choice_time.latest$" == "now", "@s", "$choice_time.latest$"), earliest=IF(match("$choice_time.earliest$", "@"), relative_time(now(), "$choice_time.earliest$"), "$choice_time.earliest$")
+              | eval latest=IF(match(latest, "@"), relative_time(now(), latest), latest)
+              | eval search="(trigger_time &gt; " . earliest . " and trigger_time &lt; " . latest . ")"
+              | table search
+            ]]
+          -->
           | dedup sid
           | rename eai:acl.app as ss_app, savedsearch_name as ss_name_sam, trigger_time as _time
           | search ss_app="$choice_app$", severity="$choice_criticality$", sid="*", triggered_alerts="*", ss_name_sam=$choice_alert|s$

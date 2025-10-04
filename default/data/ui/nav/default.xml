@@ -2,7 +2,7 @@
     <view name="soc_alert_manager" default='true' />
     <view name="search" />
 
-  	<a href="/manager/{{app_name}}/saved/searches?app={{app_name}}&amp;count=100&amp;offset=0&amp;itemType=alerts&amp;owner=*&amp;search=" target="_self">Alerts</a>
+  	<a href="/manager/{{app_name}}/saved/searches?app={{app_name}}&amp;count=100&amp;offset=0&amp;itemType=alerts&amp;owner=*" target="_self">Alerts</a>
 
     <view name="dashboards" />
 
